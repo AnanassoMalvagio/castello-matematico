@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<title>Castello Matematico</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  background:#07070d;
+  color:#d4b896;
+  font-family:'Courier New',monospace;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  min-height:100vh;
+  padding:10px;
+  user-select:none;
+}
+#title {
+  font-size:22px;
+  color:#ffd700;
+  text-shadow:0 0 12px #ff8c00;
+  margin-bottom:6px;
+  letter-spacing:3px;
+}
+#hud {
+  display:flex;
+  gap:20px;
+  align-items:center;
+  margin-bottom:4px;
+  font-size:14px;
+}
+#hp-bar { width:140px; height:14px; background:#3a0000; border:1px solid #800000; border-radius:3px; overflow:hidden; }
+#hp-fill { height:100%; background:linear-gradient(to right,#cc0000,#ff4444); transition:width .3s; }
+#floor-info { color:#a0c0ff; }
+.hint { font-size:11px; color:#555; margin-bottom:4px; }
+#game-container { position:relative; display:inline-block; }
+#gameCanvas { display:block; border:2px solid #4a3520; box-shadow:0 0 20px #3a2010; }
+#minimap {
+  position:absolute;
+  top:6px; right:6px;
+  border:1px solid #6a5030;
+  image-rendering:pixelated;
+}
+#msglog {
+  width:588px;
+  height:58px;
+  background:#0b0b12;
+  border:1px solid #3a2810;
+  border-top:none;
+  padding:4px 8px;
+  font-size:11px;
+  color:#a09070;
+  overflow-y:auto;
+  scrollbar-width:thin;
+}
+.msg { margin-bottom:1px; }
+.danger  { color:#ff6666; }
+.success { color:#66ff88; }
+.warning { color:#ffcc44; }
+.info    { color:#88ccff; }
+
+/* Modal */
+#modal-overlay {
+  display:none;
+  position:fixed;
+  inset:0;
+  background:rgba(0,0,0,.82);
+  z-index:100;
+  justify-content:center;
+  align-items:center;
+}
+#modal-overlay.active { display:flex; }
+#modal {
+  background:#130f1e;
+  border:2px solid #7a4520;
+  border-radius:8px;
+  padding:22px;
+  max-width:420px;
+  width:92%;
+  box-shadow:0 0 30px #ff8c0055;
+}
+#modal h3 { color:#ffd700; margin-bottom:10px; font-size:17px; }
+#puzzle-text {
+  white-space:pre-line;
+  color:#d4c090;
+  margin-bottom:14px;
+  font-size:15px;
+  line-height:1.7;
+  background:#0d0a18;
+  padding:10px;
+  border-radius:4px;
+  border:1px solid #3a2840;
+}
+#puzzle-input {
+  width:100%;
+  padding:8px;
+  background:#0d0d18;
+  border:1px solid #7a4520;
+  color:#ffd700;
+  font-family:'Courier New',monospace;
+  font-size:16px;
+  border-radius:4px;
+  margin-bottom:10px;
+  text-align:center;
+}
+.btn-row { display:flex; gap:8px; justify-content:flex-end; }
+.btn { padding:7px 14px; border:none; border-radius:4px; cursor:pointer; font-family:'Courier New',monospace; font-size:13px; }
+.btn-ok  { background:#5a2808; color:#ffd700; border:1px solid #aa5020; }
+.btn-ok:hover { background:#7a3810; }
+.btn-no  { background:#1e1830; color:#888; border:1px solid #3a2850; }
+.btn-no:hover { background:#2a2240; }
+
+/* Overlay screens */
+#end-screen {
+  display:none;
+  position:fixed;
+  inset:0;
+  background:rgba(0,0,0,.92);
+  z-index:200;
+  justify-content:center;
+  align-items:center;
+  flex-direction:column;
+  gap:14px;
+}
+#end-screen.active { display:flex; }
+#end-title { font-size:34px; text-shadow:0 0 20px currentColor; }
+#end-msg   { font-size:15px; color:#d4b896; text-align:center; white-space:pre-line; }
+</style>
+</head>
+<body>
+<div id="title">⚔️ CASTELLO MATEMATICO ⚔️</div>
+<div id="hud">
+  <span>❤️</span>
+  <div id="hp-bar"><div id="hp-fill" style="width:100%"></div></div>
+  <span id="hp-text">100 HP</span>
+  <div id="floor-info">Piano: <span id="floor-num">5</span> / 5</div>
+</div>
+<div class="hint">Muoviti: WASD / Frecce &nbsp;|&nbsp; ⚔️ porta = enigma &nbsp;|&nbsp; 🌀 portale &nbsp;|&nbsp; 🔽 scendi &nbsp;|&nbsp; 🚪 uscita</div>
+<div id="game-container">
+  <canvas id="gameCanvas" width="588" height="588"></canvas>
+  <canvas id="minimap"    width="90"  height="90"></canvas>
+</div>
+<div id="msglog"></div>
+
+<div id="modal-overlay">
+  <div id="modal">
+    <h3>⚔️ Porta Bloccata</h3>
+    <div id="puzzle-text" class="puzzle-text"></div>
+    <input id="puzzle-input" type="text" placeholder="La tua risposta…" autocomplete="off"/>
+    <div class="btn-row">
+      <button class="btn btn-no" onclick="closeModal()">Fuggi (−5 HP)</button>
+      <button class="btn btn-ok" onclick="submitAnswer()">Rispondi ↩</button>
+    </div>
+  </div>
+</div>
+
+<div id="end-screen">
+  <div id="end-title">GAME OVER</div>
+  <div id="end-msg"></div>
+  <button class="btn btn-ok" style="margin-top:8px;font-size:15px;padding:10px 22px" onclick="init()">↩ Riprova</button>
+</div>
+
+<script>
+// ─── CONSTANTS ───────────────────────────────────────────────
+const COLS = 21, ROWS = 21, CELL = 28, NFLOORS = 5;
+const WALL=0,FLOOR=1,DOOR=2,PORTAL=3,TRAP=4,SDOWN=5,SUP=6,EXIT=7;
+
+// ─── STATE ───────────────────────────────────────────────────
+let floors=[], puzMap={}, trapSeen=new Set(), doorOpen=new Set();
+let cur=0, player={x:1,y:1,hp:100}, pendingDoor=null;
+let state='playing', animF=0, loopOn=false;
+
+// ─── UTILITIES ───────────────────────────────────────────────
+function rnd(min,max){return min+Math.floor(Math.random()*(max-min+1));}
+function rndExcl(min,max,excl){
+  let v,t=0;
+  do{v=rnd(min,max);t++;}while(excl.includes(v)&&t<200);
+  return v;
+}
+function shuffle(a){for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+function key(f,x,y){return `${f},${x},${y}`;}
+function floorCells(grid){
+  const c=[];
+  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++)if(grid[y][x]===FLOOR)c.push({x,y});
+  return c;
+}
+function pickCell(cells,reserved){
+  const f=cells.filter(c=>!reserved.some(r=>r.x===c.x&&r.y===c.y));
+  return f.length?f[Math.floor(Math.random()*f.length)]:null;
+}
+
+// ─── MAZE GENERATION (recursive backtracker) ─────────────────
+function genMaze(){
+  const g=Array.from({length:ROWS},()=>new Array(COLS).fill(WALL));
+  const vis=Array.from({length:ROWS},()=>new Array(COLS).fill(false));
+  function carve(x,y){
+    vis[y][x]=true; g[y][x]=FLOOR;
+    for(const[dx,dy]of shuffle([[0,-2],[0,2],[-2,0],[2,0]])){
+      const nx=x+dx,ny=y+dy;
+      if(nx>0&&nx<COLS-1&&ny>0&&ny<ROWS-1&&!vis[ny][nx]){
+        g[y+dy/2][x+dx/2]=FLOOR; carve(nx,ny);
+      }
+    }
+  }
+  carve(1,1);
+  return g;
+}
+
+function placeFeatures(g,fi){
+  const fc=floorCells(g), res=[{x:1,y:1}];
+  // Stairs / Exit
+  if(fi<NFLOORS-1){
+    const c=pickCell(fc,res);
+    if(c){g[c.y][c.x]=SDOWN;res.push(c);}
+  } else {
+    const c=pickCell(fc,res);
+    if(c){g[c.y][c.x]=EXIT;res.push(c);}
+  }
+  // Stairs up
+  if(fi>0){
+    const c=pickCell(fc,res);
+    if(c){g[c.y][c.x]=SUP;res.push(c);}
+  }
+  // Locked doors
+  for(let i=0,n=3+rnd(0,2);i<n;i++){
+    const c=pickCell(fc,res);
+    if(c){g[c.y][c.x]=DOOR;puzMap[key(fi,c.x,c.y)]=genPuzzle();res.push(c);}
+  }
+  // Portals
+  for(let i=0,n=2+rnd(0,1);i<n;i++){
+    const c=pickCell(fc,res);
+    if(c){g[c.y][c.x]=PORTAL;res.push(c);}
+  }
+  // Traps (hidden)
+  for(let i=0,n=3+rnd(0,2);i<n;i++){
+    const c=pickCell(fc,res);
+    if(c){g[c.y][c.x]=TRAP;res.push(c);}
+  }
+}
+
+// ─── PUZZLE GENERATION ────────────────────────────────────────
+function genPuzzle(){
+  const t=rnd(0,2);
+  if(t===0){
+    // Equazione 2° grado
+    const r1=rndExcl(-8,8,[0]);
+    const r2=rndExcl(-8,8,[0,r1]);
+    const b=-(r1+r2), c=r1*r2;
+    const bS=b===0?'':(b>0?` + ${b}x`:` − ${-b}x`);
+    const cS=c===0?'':(c>0?` + ${c}`:` − ${-c}`);
+    return {
+      text:`📐 Equazione di 2° grado:\n\n  x²${bS}${cS} = 0\n\nInserisci una delle soluzioni:`,
+      check:a=>{const n=parseInt(a);return n===r1||n===r2;},
+      hint:`Soluzioni: ${r1} e ${r2}`
+    };
+  } else if(t===1){
+    // Disequazione lineare
+    const a=rnd(1,5), sol=rndExcl(-8,8,[0]), b=rnd(-10,10);
+    const c=a*sol+b;
+    const ops=['>','<','≥','≤'], op=ops[rnd(0,3)];
+    // ax + b op c  →  ax op c−b  →  x op (c−b)/a = sol
+    const bS=b>=0?`+ ${b}`:` − ${-b}`;
+    return {
+      text:`📏 Disequazione lineare:\n\n  ${a}x ${bS} ${op} ${c}\n\nInserisci il valore critico di x:`,
+      check:a2=>parseInt(a2)===sol,
+      hint:`Valore critico: x = ${sol}`
+    };
+  } else {
+    // Sistema lineare 2×2
+    const x0=rndExcl(-6,6,[0]), y0=rndExcl(-6,6,[0]);
+    const a=rnd(1,4), b=rnd(1,4), d=rnd(1,4);
+    let e; let tries=0;
+    do{e=rnd(1,4);tries++;}while(a*e===b*d&&tries<50);
+    const c=a*x0+b*y0, f=d*x0+e*y0;
+    return {
+      text:`🔢 Sistema lineare:\n\n  ${a}x + ${b}y = ${c}\n  ${d}x + ${e}y = ${f}\n\nInserisci il valore di x:`,
+      check:a2=>parseInt(a2)===x0,
+      hint:`x = ${x0}, y = ${y0}`
+    };
+  }
+}
+
+// ─── INIT ─────────────────────────────────────────────────────
+function init(){
+  floors=[]; puzMap={}; trapSeen=new Set(); doorOpen=new Set();
+  cur=0; player={x:1,y:1,hp:100}; pendingDoor=null; state='playing'; animF=0;
+  for(let i=0;i<NFLOORS;i++){const g=genMaze();placeFeatures(g,i);floors.push(g);}
+  document.getElementById('end-screen').classList.remove('active');
+  document.getElementById('modal-overlay').classList.remove('active');
+  document.getElementById('msglog').innerHTML='';
+  updateHUD();
+  msg('Sei intrappolato nel Castello Matematico! Raggiungi l\'uscita al Piano 1!','info');
+  msg('⚔️ porta=enigma  🌀 portale  🔽 scala giù  🔼 scala su  🚪 uscita','info');
+  if(!loopOn){loopOn=true;render();}
+}
+
+// ─── CANVAS SETUP ─────────────────────────────────────────────
+const cv=document.getElementById('gameCanvas'), ctx=cv.getContext('2d');
+const mm=document.getElementById('minimap'),   mctx=mm.getContext('2d');
+
+// ─── RENDER ───────────────────────────────────────────────────
+function render(){
+  if(state!=='playing'){loopOn=false;return;}
+  animF++;
+  const g=floors[cur];
+  ctx.fillStyle='#07070d'; ctx.fillRect(0,0,588,588);
+
+  for(let y=0;y<ROWS;y++){
+    for(let x=0;x<COLS;x++){
+      const px=x*CELL, py=y*CELL;
+      const cell=g[y][x], k=key(cur,x,y);
+      const open=doorOpen.has(k), seen=trapSeen.has(k);
+
+      if(cell===WALL){
+        drawWall(px,py);
+      } else {
+        // Base floor tile
+        ctx.fillStyle='#15111f'; ctx.fillRect(px,py,CELL,CELL);
+        ctx.fillStyle='#1c1828'; ctx.fillRect(px+1,py+1,CELL-2,CELL-2);
+
+        if(cell===DOOR&&!open)  drawDoor(px,py);
+        else if(cell===PORTAL)  drawPortal(px,py);
+        else if(cell===TRAP&&seen) drawSkull(px,py);
+        else if(cell===SDOWN)   drawEmoji(px,py,'🔽','#1a1535');
+        else if(cell===SUP)     drawEmoji(px,py,'🔼','#1a1535');
+        else if(cell===EXIT)    drawExit(px,py);
+      }
+    }
+  }
+  drawPlayer();
+  renderMinimap();
+  requestAnimationFrame(render);
+}
+
+function drawWall(px,py){
+  ctx.fillStyle='#0b0912'; ctx.fillRect(px,py,CELL,CELL);
+  const hw=CELL/2;
+  const stones=[
+    [px+1,py+1,'#252030'],[px+hw+1,py+1,'#2a2535'],
+    [px+1,py+hw+1,'#2a2535'],[px+hw+1,py+hw+1,'#252030']
+  ];
+  for(const[sx,sy,sc]of stones){
+    ctx.fillStyle=sc; ctx.fillRect(sx,sy,hw-2,hw-2);
+    ctx.fillStyle='#32303e'; ctx.fillRect(sx,sy,hw-2,1); ctx.fillRect(sx,sy,1,hw-2);
+    ctx.fillStyle='#18151e'; ctx.fillRect(sx,sy+hw-3,hw-2,1); ctx.fillRect(sx+hw-3,sy,1,hw-2);
+  }
+  // mortar lines
+  ctx.fillStyle='#110e18';
+  ctx.fillRect(px,py+hw-1,CELL,2);
+  ctx.fillRect(px+hw-1,py,2,CELL);
+}
+
+function drawDoor(px,py){
+  ctx.fillStyle='#3d1c08'; ctx.fillRect(px+1,py+1,CELL-2,CELL-2);
+  ctx.fillStyle='#5a2e12'; ctx.fillRect(px+3,py+3,CELL-6,CELL-6);
+  ctx.font=`${CELL-8}px serif`; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText('⚔️',px+CELL/2,py+CELL/2);
+}
+
+function drawPortal(px,py){
+  const t=animF*0.06;
+  const r=Math.round(60+Math.sin(t)*30), b2=Math.round(170+Math.cos(t)*50);
+  ctx.fillStyle=`rgb(${r},10,${b2})`; ctx.fillRect(px+1,py+1,CELL-2,CELL-2);
+  ctx.font=`${CELL-6}px serif`; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText('🌀',px+CELL/2,py+CELL/2);
+}
+
+function drawSkull(px,py){
+  ctx.fillStyle='#3a0e0e'; ctx.fillRect(px+1,py+1,CELL-2,CELL-2);
+  drawEmoji(px,py,'💀');
+}
+
+function drawExit(px,py){
+  const t=animF*0.04;
+  ctx.fillStyle=`hsl(45,80%,${18+Math.sin(t)*8}%)`; ctx.fillRect(px+1,py+1,CELL-2,CELL-2);
+  drawEmoji(px,py,'🚪');
+}
+
+function drawEmoji(px,py,em,bg){
+  if(bg){ctx.fillStyle=bg;ctx.fillRect(px+1,py+1,CELL-2,CELL-2);}
+  ctx.font=`${CELL-8}px serif`; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText(em,px+CELL/2,py+CELL/2);
+}
+
+function drawPlayer(){
+  const px=player.x*CELL, py=player.y*CELL;
+  // glow
+  const g=ctx.createRadialGradient(px+CELL/2,py+CELL/2,1,px+CELL/2,py+CELL/2,CELL);
+  g.addColorStop(0,'rgba(255,215,0,.35)'); g.addColorStop(1,'rgba(255,215,0,0)');
+  ctx.fillStyle=g; ctx.fillRect(px,py,CELL,CELL);
+  ctx.font=`${CELL-4}px serif`; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText('🧙',px+CELL/2,py+CELL/2);
+}
+
+function renderMinimap(){
+  const S=90, cs=S/Math.max(COLS,ROWS);
+  const g=floors[cur];
+  mctx.fillStyle='#040408'; mctx.fillRect(0,0,S,S);
+  for(let y=0;y<ROWS;y++){
+    for(let x=0;x<COLS;x++){
+      const cell=g[y][x], k=key(cur,x,y);
+      let c=null;
+      if(cell===WALL)                          c='#18141e';
+      else if(cell===FLOOR||(cell===DOOR&&doorOpen.has(k))||(cell===TRAP&&!trapSeen.has(k))) c='#3a3050';
+      else if(cell===DOOR)                     c='#804020';
+      else if(cell===PORTAL)                   c='#5820a0';
+      else if(cell===SDOWN||cell===SUP)        c='#204080';
+      else if(cell===EXIT)                     c='#907010';
+      else if(cell===TRAP&&trapSeen.has(k))    c='#700010';
+      if(c){mctx.fillStyle=c;mctx.fillRect(x*cs,y*cs,cs,cs);}
+    }
+  }
+  mctx.fillStyle='#ffd700';
+  mctx.fillRect(player.x*cs+cs*.2,player.y*cs+cs*.2,cs*.6,cs*.6);
+}
+
+// ─── INPUT ────────────────────────────────────────────────────
+document.addEventListener('keydown',e=>{
+  if(state!=='playing') return;
+  if(document.getElementById('modal-overlay').classList.contains('active')){
+    if(e.key==='Enter') submitAnswer();
+    if(e.key==='Escape') closeModal();
+    return;
+  }
+  let dx=0,dy=0;
+  switch(e.key){
+    case'ArrowUp':   case'w':case'W': dy=-1; break;
+    case'ArrowDown': case's':case'S': dy=1;  break;
+    case'ArrowLeft': case'a':case'A': dx=-1; break;
+    case'ArrowRight':case'd':case'D': dx=1;  break;
+    default: return;
+  }
+  e.preventDefault();
+  tryMove(dx,dy);
+});
+
+// ─── MOVEMENT & INTERACTION ───────────────────────────────────
+function tryMove(dx,dy){
+  const nx=player.x+dx, ny=player.y+dy;
+  if(nx<0||nx>=COLS||ny<0||ny>=ROWS) return;
+  const g=floors[cur];
+  const cell=g[ny][nx], k=key(cur,nx,ny);
+  if(cell===WALL) return;
+  if(cell===DOOR&&!doorOpen.has(k)){openPuzzle(cur,nx,ny);return;}
+  player.x=nx; player.y=ny;
+  onStep(nx,ny,g,k);
+}
+
+function onStep(x,y,g,k){
+  const cell=g[y][x];
+  if(cell===PORTAL){
+    const dests=floorCells(g).filter(c=>c.x!==x||c.y!==y);
+    if(dests.length){const d=dests[rnd(0,dests.length-1)];player.x=d.x;player.y=d.y;}
+    msg('🌀 Il portale ti teletrasporta in un luogo sconosciuto!','warning');
+  } else if(cell===TRAP&&!trapSeen.has(k)){
+    trapSeen.add(k);
+    const eff=rnd(0,2);
+    if(eff===0){
+      const dmg=10+rnd(0,15);
+      msg(`💀 Trappola nascosta! Perdi ${dmg} HP!`,'danger');
+      damage(dmg);
+    } else if(eff===1){
+      msg('💀 Trappola! Sei respinto all\'inizio del piano!','danger');
+      player.x=1; player.y=1;
+    } else {
+      const dests=floorCells(g);
+      if(dests.length){const d=dests[rnd(0,dests.length-1)];player.x=d.x;player.y=d.y;}
+      msg('💀 Trappola! Sei teletrasportato in una stanza casuale!','danger');
+    }
+  } else if(cell===SDOWN){
+    if(cur<NFLOORS-1){cur++;player.x=1;player.y=1;updateHUD();msg(`Scendi al Piano ${NFLOORS-cur}...`,'info');}
+  } else if(cell===SUP){
+    if(cur>0){cur--;player.x=1;player.y=1;updateHUD();msg(`Risali al Piano ${NFLOORS-cur}...`,'info');}
+  } else if(cell===EXIT){
+    state='win';
+    document.getElementById('end-title').textContent='🏆 VITTORIA!';
+    document.getElementById('end-title').style.color='#ffd700';
+    document.getElementById('end-msg').textContent=
+      `Sei fuggito dal Castello Matematico!\n\nHP rimasti: ${player.hp} / 100`;
+    document.getElementById('end-screen').classList.add('active');
+  }
+}
+
+// ─── PUZZLE MODAL ─────────────────────────────────────────────
+function openPuzzle(fi,x,y){
+  const k=key(fi,x,y), puz=puzMap[k];
+  if(!puz) return;
+  pendingDoor={fi,x,y,k,puz};
+  document.getElementById('puzzle-text').textContent=puz.text;
+  document.getElementById('puzzle-input').value='';
+  document.getElementById('modal-overlay').classList.add('active');
+  setTimeout(()=>document.getElementById('puzzle-input').focus(),60);
+}
+
+function closeModal(){
+  damage(5);
+  msg('Fuggi dalla porta... perdi 5 HP per lo spavento.','warning');
+  pendingDoor=null;
+  document.getElementById('modal-overlay').classList.remove('active');
+}
+
+function submitAnswer(){
+  if(!pendingDoor) return;
+  const ans=document.getElementById('puzzle-input').value.trim();
+  const puz=pendingDoor.puz;
+  if(puz.check(ans)){
+    doorOpen.add(pendingDoor.k);
+    player.x=pendingDoor.x; player.y=pendingDoor.y;
+    msg('✅ Risposta corretta! La porta si apre!','success');
+  } else {
+    damage(15);
+    msg(`❌ Risposta sbagliata! −15 HP  (${puz.hint})`,'danger');
+  }
+  pendingDoor=null;
+  document.getElementById('modal-overlay').classList.remove('active');
+}
+
+// ─── HUD & MESSAGES ──────────────────────────────────────────
+function damage(n){
+  player.hp=Math.max(0,player.hp-n); updateHUD();
+  if(player.hp<=0){
+    state='gameover';
+    document.getElementById('end-title').textContent='💀 SCONFITTO';
+    document.getElementById('end-title').style.color='#cc2222';
+    document.getElementById('end-msg').textContent='Le forze oscure del castello hanno prevalso...\n\nI tuoi HP sono esauriti.';
+    document.getElementById('end-screen').classList.add('active');
+  }
+}
+function updateHUD(){
+  const hp=player.hp;
+  document.getElementById('hp-text').textContent=`${hp} HP`;
+  document.getElementById('hp-fill').style.width=`${hp}%`;
+  document.getElementById('hp-fill').style.background=
+    hp>60?'linear-gradient(to right,#cc0000,#ff4444)':
+    hp>30?'linear-gradient(to right,#cc6600,#ff8844)':
+          'linear-gradient(to right,#990000,#cc2222)';
+  document.getElementById('floor-num').textContent=NFLOORS-cur;
+}
+function msg(text,type=''){
+  const log=document.getElementById('msglog');
+  const d=document.createElement('div');
+  d.className='msg '+type; d.textContent='› '+text;
+  log.appendChild(d);
+  while(log.children.length>12) log.removeChild(log.firstChild);
+  log.scrollTop=log.scrollHeight;
+}
+
+// ─── START ────────────────────────────────────────────────────
+init();
+</script>
+</body>
+</html>
